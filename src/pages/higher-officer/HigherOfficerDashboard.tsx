@@ -7,11 +7,13 @@ import { Card } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { LogOut, FileText, Search } from "lucide-react";
 import HigherOfficerTable from "@/components/higher-officer/HigherOfficerTable";
+import GeneratePDFDialog from "@/components/GeneratePDFDialog";
 
 const HigherOfficerDashboard = () => {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [showPDFDialog, setShowPDFDialog] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -94,7 +96,7 @@ const HigherOfficerDashboard = () => {
               />
             </div>
           </div>
-          <Button variant="outline">
+          <Button variant="outline" onClick={() => setShowPDFDialog(true)}>
             <FileText className="h-4 w-4 mr-2" />
             Generate PDF
           </Button>
@@ -105,6 +107,14 @@ const HigherOfficerDashboard = () => {
           <HigherOfficerTable searchQuery={searchQuery} profileId={profile?.id} />
         </Card>
       </main>
+      <GeneratePDFDialog
+        open={showPDFDialog}
+        onOpenChange={setShowPDFDialog}
+        profileId={profile?.id}
+        officerName={profile ? `${profile.first_name} ${profile.last_name}` : undefined}
+        designation={profile?.designation}
+        role="higher_officer"
+      />
     </div>
   );
 };

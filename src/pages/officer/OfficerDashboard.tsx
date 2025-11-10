@@ -8,12 +8,14 @@ import { useToast } from "@/hooks/use-toast";
 import { LogOut, Plus, FileText, Search } from "lucide-react";
 import AddAccusedDialog from "@/components/officer/AddAccusedDialog";
 import AccusedTable from "@/components/officer/AccusedTable";
+import GeneratePDFDialog from "@/components/GeneratePDFDialog";
 
 const OfficerDashboard = () => {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddDialog, setShowAddDialog] = useState(false);
+  const [showPDFDialog, setShowPDFDialog] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -101,7 +103,7 @@ const OfficerDashboard = () => {
               <Plus className="h-4 w-4 mr-2" />
               Add Accused
             </Button>
-            <Button variant="outline">
+            <Button variant="outline" onClick={() => setShowPDFDialog(true)}>
               <FileText className="h-4 w-4 mr-2" />
               Generate PDF
             </Button>
@@ -118,6 +120,14 @@ const OfficerDashboard = () => {
         open={showAddDialog}
         onOpenChange={setShowAddDialog}
         profileId={profile?.id}
+      />
+      <GeneratePDFDialog
+        open={showPDFDialog}
+        onOpenChange={setShowPDFDialog}
+        profileId={profile?.id}
+        officerName={profile ? `${profile.first_name} ${profile.last_name}` : undefined}
+        designation={profile?.designation}
+        role="branch_officer"
       />
     </div>
   );

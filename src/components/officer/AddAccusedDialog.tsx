@@ -48,6 +48,8 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
   });
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [firFile, setFirFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [firPreview, setFirPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
@@ -67,12 +69,40 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    setPhotoFile(file);
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setPhotoPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setPhotoPreview(null);
+    }
+  };
+
+  const handleFirChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    setFirFile(file);
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setFirPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setFirPreview(null);
+    }
+  };
+
   const uploadFile = async (file: File, bucket: string) => {
     const fileExt = file.name.split(".").pop();
-    const fileName = `${Math.random()}.${fileExt}`;
+    const fileName = `${crypto.randomUUID()}.${fileExt}`;
     const { data, error } = await supabase.storage
       .from(bucket)
-      .upload(fileName, file);
+      .upload(fileName, file, { upsert: false });
 
     if (error) throw error;
     
@@ -121,7 +151,7 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
         photo_url: photoUrl,
         fir_copy_url: firUrl,
         registered_by: profileId,
-        status: "Pending",
+        status: "Punishment Stage",
       });
 
       if (error) throw error;
@@ -142,6 +172,8 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
       });
       setPhotoFile(null);
       setFirFile(null);
+      setPhotoPreview(null);
+      setFirPreview(null);
       onOpenChange(false);
       window.location.reload();
     } catch (error: any) {
@@ -250,8 +282,17 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
                 id="photo"
                 type="file"
                 accept="image/*"
-                onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
+                onChange={handlePhotoChange}
               />
+              {photoPreview && (
+                <div className="mt-2">
+                  <img
+                    src={photoPreview}
+                    alt="Photo preview"
+                    className="w-24 h-24 object-cover rounded"
+                  />
+                </div>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="fir">FIR Copy</Label>
@@ -259,8 +300,21 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
                 id="fir"
                 type="file"
                 accept="image/*,.pdf"
-                onChange={(e) => setFirFile(e.target.files?.[0] || null)}
+                onChange={handleFirChange}
               />
+              {firPreview && (
+                <div className="mt-2">
+                  {firFile?.type === 'application/pdf' ? (
+                    <div className="text-sm text-muted-foreground">PDF file selected</div>
+                  ) : (
+                    <img
+                      src={firPreview}
+                      alt="FIR preview"
+                      className="w-24 h-24 object-cover rounded"
+                    />
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

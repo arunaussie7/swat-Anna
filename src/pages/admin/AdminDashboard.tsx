@@ -16,12 +16,14 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import ModifyAccusedDialog from "@/components/officer/ModifyAccusedDialog";
+import GeneratePDFDialog from "@/components/GeneratePDFDialog";
 
 const AdminDashboard = () => {
   const [profile, setProfile] = useState<any>(null);
   const [records, setRecords] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedRecord, setSelectedRecord] = useState<any>(null);
+  const [showPDFDialog, setShowPDFDialog] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -95,13 +97,14 @@ const AdminDashboard = () => {
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input placeholder="Search records..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-10" />
           </div>
-          <Button variant="outline"><FileText className="h-4 w-4 mr-2" />Generate PDF</Button>
+          <Button variant="outline" onClick={() => setShowPDFDialog(true)}><FileText className="h-4 w-4 mr-2" />Generate PDF</Button>
         </div>
         <Card className="p-6">
           <h2 className="text-xl font-semibold mb-4">All Records</h2>
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead>Photo</TableHead>
                 <TableHead>Accused Name</TableHead>
                 <TableHead>Category</TableHead>
                 <TableHead>Registered By</TableHead>
@@ -114,6 +117,22 @@ const AdminDashboard = () => {
             <TableBody>
               {records.filter(r => !searchQuery || r.first_name.toLowerCase().includes(searchQuery.toLowerCase()) || r.last_name.toLowerCase().includes(searchQuery.toLowerCase())).map((record) => (
                 <TableRow key={record.id}>
+                  <TableCell>
+                    {record.photo_url ? (
+                      <img
+                        src={record.photo_url}
+                        alt={`${record.first_name} ${record.last_name}`}
+                        className="w-12 h-12 object-cover rounded"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).src = "/placeholder.svg";
+                        }}
+                      />
+                    ) : (
+                      <div className="w-12 h-12 bg-muted rounded flex items-center justify-center text-xs text-muted-foreground">
+                        No Photo
+                      </div>
+                    )}
+                  </TableCell>
                   <TableCell>{record.first_name} {record.last_name}</TableCell>
                   <TableCell>{record.category}</TableCell>
                   <TableCell>{record.registered_officer ? `${record.registered_officer.first_name} ${record.registered_officer.last_name}` : "N/A"}</TableCell>
@@ -133,6 +152,14 @@ const AdminDashboard = () => {
         </Card>
       </main>
       {selectedRecord && <ModifyAccusedDialog open={!!selectedRecord} onOpenChange={(open) => !open && setSelectedRecord(null)} record={selectedRecord} profileId={profile?.id} onSuccess={fetchRecords} />}
+      <GeneratePDFDialog
+        open={showPDFDialog}
+        onOpenChange={setShowPDFDialog}
+        profileId={profile?.id}
+        officerName={profile ? `${profile.first_name} ${profile.last_name}` : undefined}
+        designation={profile?.designation}
+        role="admin"
+      />
     </div>
   );
 };

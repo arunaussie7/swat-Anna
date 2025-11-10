@@ -82,6 +82,7 @@ const HigherOfficerTable = ({ searchQuery, profileId }: HigherOfficerTableProps)
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead>Photo</TableHead>
               <TableHead>Accused Name</TableHead>
               <TableHead>Category</TableHead>
               <TableHead>Registered By</TableHead>
@@ -94,6 +95,22 @@ const HigherOfficerTable = ({ searchQuery, profileId }: HigherOfficerTableProps)
           <TableBody>
             {records.map((record) => (
               <TableRow key={record.id}>
+                <TableCell>
+                  {record.photo_url ? (
+                    <img
+                      src={record.photo_url}
+                      alt={`${record.first_name} ${record.last_name}`}
+                      className="w-12 h-12 object-cover rounded"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = "/placeholder.svg";
+                      }}
+                    />
+                  ) : (
+                    <div className="w-12 h-12 bg-muted rounded flex items-center justify-center text-xs text-muted-foreground">
+                      No Photo
+                    </div>
+                  )}
+                </TableCell>
                 <TableCell className="font-medium">
                   {record.first_name} {record.last_name}
                 </TableCell>
