@@ -1,0 +1,137 @@
+import { useState, useEffect } from "react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
+import { Pencil } from "lucide-react";
+import ModifyAccusedDialog from "./ModifyAccusedDialog";
+
+interface AccusedTableProps {
+  searchQuery: string;
+  profileId: string;
+}
+
+const AccusedTable = ({ searchQuery, profileId }: AccusedTableProps) => {
+  const [records, setRecords] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedRecord, setSelectedRecord] = useState<any>(null);
+
+  useEffect(() => {
+    fetchRecords();
+  }, [searchQuery]);
+
+  const fetchRecords = async () => {
+    setLoading(true);
+    let query = supabase
+      .from("accused_records")
+      .select(`
+        *,
+        registered_officer:profiles!accused_records_registered_by_fkey(first_name, last_name),
+        modified_officer:profiles!accused_records_modified_by_fkey(first_name, last_name)
+      `)
+      .order("registered_at", { ascending: false });
+
+    if (searchQuery) {
+      query = query.or(
+        `first_name.ilike.%${searchQuery}%,last_name.ilike.%${searchQuery}%,category.ilike.%${searchQuery}%`
+      );
+    }
+
+    const { data, error } = await query;
+
+    if (!error && data) {
+      setRecords(data);
+    }
+
+    setLoading(false);
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "Released":
+        return <Badge className="bg-success text-success-foreground">Released</Badge>;
+      case "Punishment Stage":
+        return <Badge variant="destructive">Punishment Stage</Badge>;
+      default:
+        return <Badge variant="secondary">Pending</Badge>;
+    }
+  };
+
+  if (loading) {
+    return <p className="text-center py-4">Loading records...</p>;
+  }
+
+  if (records.length === 0) {
+    return (
+      <p className="text-center py-4 text-muted-foreground">
+        No accused records found
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Accused Name</TableHead>
+              <TableHead>Category</TableHead>
+              <TableHead>Registered By</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Date</TableHead>
+              <TableHead>Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {records.map((record) => (
+              <TableRow key={record.id}>
+                <TableCell className="font-medium">
+                  {record.first_name} {record.last_name}
+                </TableCell>
+                <TableCell>{record.category}</TableCell>
+                <TableCell>
+                  {record.registered_officer
+                    ? `${record.registered_officer.first_name} ${record.registered_officer.last_name}`
+                    : "N/A"}
+                </TableCell>
+                <TableCell>{getStatusBadge(record.status)}</TableCell>
+                <TableCell>
+                  {new Date(record.registered_at).toLocaleDateString()}
+                </TableCell>
+                <TableCell>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedRecord(record)}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      {selectedRecord && (
+        <ModifyAccusedDialog
+          open={!!selectedRecord}
+          onOpenChange={(open) => !open && setSelectedRecord(null)}
+          record={selectedRecord}
+          profileId={profileId}
+          onSuccess={fetchRecords}
+        />
+      )}
+    </>
+  );
+};
+
+export default AccusedTable;
