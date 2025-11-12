@@ -11,24 +11,17 @@ const RoleSelection = () => {
   const roles = [
     {
       id: "admin",
-      title: "Admin / Assistant Commissioner",
+      title: "Admin",
       description: "Full system access and oversight",
       icon: Shield,
       path: "/admin/login",
     },
     {
       id: "branch_officer",
-      title: "Branch Police Station",
+      title: "Enter / View / Modify Records",
       description: "Manage accused records in your branch",
       icon: Building2,
       path: "/officer/login",
-    },
-    {
-      id: "higher_officer",
-      title: "Higher-Rank Officer",
-      description: "Review and modify branch records",
-      icon: UserCog,
-      path: "/higher-officer/login",
     },
   ];
 
@@ -47,14 +40,14 @@ const RoleSelection = () => {
             <Shield className="h-16 w-16 text-primary" />
           </div>
           <h1 className="text-3xl font-bold text-foreground mb-2">
-            Police Department Record System
+            Criminal Record System
           </h1>
           <p className="text-muted-foreground">
             Select your role to access the system
           </p>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-3 mb-6">
+        <div className="grid gap-4 sm:grid-cols-2 max-w-2xl mx-auto mb-6">
           {roles.map((role) => {
             const Icon = role.icon;
             return (

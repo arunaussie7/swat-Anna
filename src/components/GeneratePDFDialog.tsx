@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { generatePDF } from "@/lib/pdfGenerator";
-import { supabase } from "@/integrations/supabase/client";
+import { accusedAPI } from "@/lib/api";
 
 interface GeneratePDFDialogProps {
   open: boolean;
@@ -61,22 +61,15 @@ const GeneratePDFDialog = ({
     setLoading(true);
 
     try {
-      let query = supabase
-        .from("accused_records")
-        .select(`
-          *,
-          registered_officer:profiles!accused_records_registered_by_fkey(first_name, last_name),
-          modified_officer:profiles!accused_records_modified_by_fkey(first_name, last_name)
-        `)
-        .gte("registered_at", start.toISOString())
-        .lte("registered_at", end.toISOString())
-        .order("registered_at", { ascending: false });
+      const records = await accusedAPI.getAll();
+      
+      // Filter by date range on client side
+      const filteredRecords = records.filter((record: any) => {
+        const recordDate = new Date(record.registered_at);
+        return recordDate >= start && recordDate <= end;
+      });
 
-      const { data: records, error } = await query;
-
-      if (error) throw error;
-
-      if (!records || records.length === 0) {
+      if (!filteredRecords || filteredRecords.length === 0) {
         toast({
           title: "No Records",
           description: "No records found in the selected date range",
@@ -86,7 +79,7 @@ const GeneratePDFDialog = ({
         return;
       }
 
-      await generatePDF(records, {
+      await generatePDF(filteredRecords, {
         startDate: start,
         endDate: end,
         role,

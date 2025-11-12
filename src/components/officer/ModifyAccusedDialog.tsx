@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { supabase } from "@/integrations/supabase/client";
+import { accusedAPI } from "@/lib/api";
 
 interface ModifyAccusedDialogProps {
   open: boolean;
@@ -26,6 +26,18 @@ interface ModifyAccusedDialogProps {
   profileId: string;
   onSuccess: () => void;
 }
+
+const categories = [
+  "Theft",
+  "Assault",
+  "Cybercrime",
+  "Murder",
+  "Rape Case",
+  "Smuggling",
+  "Fraud",
+  "Kidnapping",
+  "Other",
+];
 
 const ModifyAccusedDialog = ({
   open,
@@ -44,15 +56,34 @@ const ModifyAccusedDialog = ({
     category: "",
     status: "",
   });
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [customCategory, setCustomCategory] = useState<string>("");
+  const [existingPhotos, setExistingPhotos] = useState<string[]>([]);
+  const [newPhotoFiles, setNewPhotoFiles] = useState<File[]>([]);
+  const [newPhotoPreviews, setNewPhotoPreviews] = useState<string[]>([]);
   const [firFile, setFirFile] = useState<File | null>(null);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [firPreview, setFirPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
     if (record) {
+      const recordPhotos = Array.isArray(record.photo_urls)
+        ? record.photo_urls
+        : record.photo_urls && typeof record.photo_urls === "string"
+          ? (() => {
+              try {
+                const parsed = JSON.parse(record.photo_urls);
+                return Array.isArray(parsed) ? parsed : [];
+              } catch (e) {
+                return [];
+              }
+            })()
+          : record.photo_url
+            ? [record.photo_url]
+            : [];
+
+      const isCustomCategory = record.category && !categories.includes(record.category);
+
       setFormData({
         firstName: record.first_name || "",
         lastName: record.last_name || "",
@@ -60,28 +91,42 @@ const ModifyAccusedDialog = ({
         phone1: record.phone_1 || "",
         phone2: record.phone_2 || "",
         crimeDescription: record.crime_description || "",
-        category: record.category || "",
+        category: isCustomCategory ? "Other" : record.category || "",
         status: record.status || "Punishment Stage",
       });
-      setPhotoPreview(record.photo_url || null);
+      setCustomCategory(isCustomCategory ? record.category : "");
+      setExistingPhotos(recordPhotos);
+      setNewPhotoFiles([]);
+      setNewPhotoPreviews([]);
       setFirPreview(record.fir_copy_url || null);
+      setFirFile(null);
     }
   }, [record]);
 
   const handleChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+    if (field === "category" && value !== "Other") {
+      setCustomCategory("");
+    }
   };
 
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0] || null;
-    setPhotoFile(file);
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPhotoPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+  const handleNewPhotosChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length > 0) {
+      setNewPhotoFiles((prev) => [...prev, ...files]);
+      files.forEach((file) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setNewPhotoPreviews((prev) => [...prev, reader.result as string]);
+        };
+        reader.readAsDataURL(file);
+      });
     }
+  };
+
+  const removeNewPhoto = (index: number) => {
+    setNewPhotoFiles((prev) => prev.filter((_, i) => i !== index));
+    setNewPhotoPreviews((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleFirChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -96,83 +141,27 @@ const ModifyAccusedDialog = ({
     }
   };
 
-  const uploadFile = async (file: File, bucket: string) => {
-    const fileExt = file.name.split(".").pop();
-    const fileName = `${crypto.randomUUID()}.${fileExt}`;
-    const { data, error } = await supabase.storage
-      .from(bucket)
-      .upload(fileName, file, { upsert: false });
-
-    if (error) throw error;
-    
-    const { data: { publicUrl } } = supabase.storage
-      .from(bucket)
-      .getPublicUrl(fileName);
-
-    return publicUrl;
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
     try {
-      // Track changes for modifications table
-      const oldRecord = record;
-      const changes: any = {};
+      const categoryValue = formData.category === "Other" && customCategory.trim() !== ""
+        ? customCategory.trim()
+        : formData.category;
 
-      if (oldRecord.first_name !== formData.firstName) changes.first_name = { old: oldRecord.first_name, new: formData.firstName };
-      if (oldRecord.last_name !== formData.lastName) changes.last_name = { old: oldRecord.last_name, new: formData.lastName };
-      if (oldRecord.email !== formData.email) changes.email = { old: oldRecord.email, new: formData.email };
-      if (oldRecord.phone_1 !== formData.phone1) changes.phone_1 = { old: oldRecord.phone_1, new: formData.phone1 };
-      if (oldRecord.phone_2 !== formData.phone2) changes.phone_2 = { old: oldRecord.phone_2, new: formData.phone2 };
-      if (oldRecord.category !== formData.category) changes.category = { old: oldRecord.category, new: formData.category };
-      if (oldRecord.status !== formData.status) changes.status = { old: oldRecord.status, new: formData.status };
-      if (oldRecord.crime_description !== formData.crimeDescription) changes.crime_description = { old: oldRecord.crime_description, new: formData.crimeDescription };
-
-      let photoUrl = record.photo_url;
-      let firUrl = record.fir_copy_url;
-
-      if (photoFile) {
-        photoUrl = await uploadFile(photoFile, "accused-photos");
-        changes.photo_url = { old: oldRecord.photo_url, new: photoUrl };
-      }
-
-      if (firFile) {
-        firUrl = await uploadFile(firFile, "fir-copies");
-        changes.fir_copy_url = { old: oldRecord.fir_copy_url, new: firUrl };
-      }
-
-      const updateData: any = {
-        first_name: formData.firstName,
-        last_name: formData.lastName,
-        email: formData.email || null,
-        phone_1: formData.phone1,
-        phone_2: formData.phone2 || null,
-        crime_description: formData.crimeDescription,
-        category: formData.category,
+      await accusedAPI.update(record.id, {
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        email: formData.email || undefined,
+        phone1: formData.phone1,
+        phone2: formData.phone2 || undefined,
+        crimeDescription: formData.crimeDescription,
+        category: categoryValue,
         status: formData.status,
-        modified_by: profileId,
-      };
-
-      if (photoUrl !== record.photo_url) updateData.photo_url = photoUrl;
-      if (firUrl !== record.fir_copy_url) updateData.fir_copy_url = firUrl;
-
-      const { error } = await supabase
-        .from("accused_records")
-        .update(updateData)
-        .eq("id", record.id);
-
-      if (error) throw error;
-
-      // Create modification entry if there are changes
-      if (Object.keys(changes).length > 0) {
-        await supabase.from("modifications").insert({
-          accused_id: record.id,
-          modified_by: profileId,
-          changes: changes,
-        });
-      }
+        photos: newPhotoFiles.length > 0 ? newPhotoFiles : undefined,
+        fir: firFile || undefined,
+      });
 
       toast({
         title: "Success",
@@ -257,10 +246,10 @@ const ModifyAccusedDialog = ({
             <Label htmlFor="category">Category</Label>
             <Select value={formData.category} onValueChange={(value) => handleChange("category", value)}>
               <SelectTrigger>
-                <SelectValue />
+                <SelectValue placeholder="Select category" />
               </SelectTrigger>
               <SelectContent className="bg-popover">
-                {["Theft", "Assault", "Cybercrime", "Murder", "Rape Case", "Smuggling", "Fraud", "Kidnapping", "Other"].map((cat) => (
+                {categories.map((cat) => (
                   <SelectItem key={cat} value={cat}>
                     {cat}
                   </SelectItem>
@@ -268,6 +257,19 @@ const ModifyAccusedDialog = ({
               </SelectContent>
             </Select>
           </div>
+
+          {formData.category === "Other" && (
+            <div className="space-y-2">
+              <Label htmlFor="customCategory">Specify Category</Label>
+              <Input
+                id="customCategory"
+                value={customCategory}
+                onChange={(e) => setCustomCategory(e.target.value)}
+                placeholder="Enter category"
+                required
+              />
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="crimeDescription">Crime Description</Label>
@@ -293,49 +295,79 @@ const ModifyAccusedDialog = ({
             </Select>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          {existingPhotos.length > 0 && (
             <div className="space-y-2">
-              <Label htmlFor="photo">Accused Photo</Label>
-              <Input
-                id="photo"
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoChange}
-              />
-              {photoPreview && (
-                <div className="mt-2">
+              <Label>Existing Photos</Label>
+              <div className="grid grid-cols-4 gap-2">
+                {existingPhotos.map((photo, index) => (
                   <img
-                    src={photoPreview}
-                    alt="Photo preview"
+                    key={index}
+                    src={photo}
+                    alt={`Existing photo ${index + 1}`}
                     className="w-24 h-24 object-cover rounded"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = "/placeholder.svg";
+                    }}
                   />
-                </div>
-              )}
+                ))}
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="fir">FIR Copy</Label>
-              <Input
-                id="fir"
-                type="file"
-                accept="image/*,.pdf"
-                onChange={handleFirChange}
-              />
-              {firPreview && (
-                <div className="mt-2">
-                  {firPreview.endsWith('.pdf') ? (
-                    <a href={firPreview} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 underline">
-                      View FIR PDF
-                    </a>
-                  ) : (
+          )}
+
+          <div className="space-y-2">
+            <Label htmlFor="newPhotos">Add Additional Photos</Label>
+            <Input
+              id="newPhotos"
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleNewPhotosChange}
+            />
+            {newPhotoPreviews.length > 0 && (
+              <div className="mt-2 grid grid-cols-4 gap-2">
+                {newPhotoPreviews.map((preview, index) => (
+                  <div key={index} className="relative">
                     <img
-                      src={firPreview}
-                      alt="FIR preview"
+                      src={preview}
+                      alt={`New photo ${index + 1}`}
                       className="w-24 h-24 object-cover rounded"
                     />
-                  )}
-                </div>
-              )}
-            </div>
+                    <button
+                      type="button"
+                      onClick={() => removeNewPhoto(index)}
+                      className="absolute top-0 right-0 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="fir">FIR Copy</Label>
+            <Input
+              id="fir"
+              type="file"
+              accept="image/*,.pdf"
+              onChange={handleFirChange}
+            />
+            {firPreview && (
+              <div className="mt-2">
+                {firPreview.endsWith('.pdf') ? (
+                  <a href={firPreview} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 underline">
+                    View FIR PDF
+                  </a>
+                ) : (
+                  <img
+                    src={firPreview}
+                    alt="FIR preview"
+                    className="w-24 h-24 object-cover rounded"
+                  />
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-2">

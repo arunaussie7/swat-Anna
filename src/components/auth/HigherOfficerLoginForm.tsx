@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { supabase } from "@/integrations/supabase/client";
+import { authAPI } from "@/lib/api";
 import { z } from "zod";
 
 const loginSchema = z.object({
@@ -35,22 +35,9 @@ const HigherOfficerLoginForm = () => {
     setLoading(true);
 
     try {
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+      const result = await authAPI.login(email, password);
 
-      if (authError) throw authError;
-
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("user_id", authData.user.id)
-        .single();
-
-      if (profileError) throw profileError;
-
-      if (profile.role === "higher_officer") {
+      if (result.user.role === "higher_officer") {
         navigate("/higher-officer/dashboard");
       } else {
         toast({
@@ -58,7 +45,7 @@ const HigherOfficerLoginForm = () => {
           description: "This account is not authorized for this portal",
           variant: "destructive",
         });
-        await supabase.auth.signOut();
+        authAPI.logout();
       }
     } catch (error: any) {
       toast({

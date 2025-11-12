@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { supabase } from "@/integrations/supabase/client";
+import { authAPI } from "@/lib/api";
 
 const AdminLoginForm = () => {
   const [email, setEmail] = useState("");
@@ -18,16 +18,12 @@ const AdminLoginForm = () => {
     setLoading(true);
 
     try {
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({ email, password });
-      if (authError) throw authError;
-
-      const { data: profile } = await supabase.from("profiles").select("*").eq("user_id", authData.user.id).single();
-
-      if (profile?.role === "admin") {
+      const result = await authAPI.login(email, password);
+      if (result.user.role === "admin") {
         navigate("/admin/dashboard");
       } else {
         toast({ title: "Access Denied", variant: "destructive" });
-        await supabase.auth.signOut();
+        authAPI.logout();
       }
     } catch (error: any) {
       toast({ title: "Login Failed", description: error.message, variant: "destructive" });

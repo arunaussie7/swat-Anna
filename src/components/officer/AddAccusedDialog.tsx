@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { supabase } from "@/integrations/supabase/client";
+import { accusedAPI } from "@/lib/api";
 import { z } from "zod";
 
 const accusedSchema = z.object({
@@ -46,11 +46,12 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
     crimeDescription: "",
     category: "",
   });
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [firFile, setFirFile] = useState<File | null>(null);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
   const [firPreview, setFirPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [customCategory, setCustomCategory] = useState<string>("");
   const { toast } = useToast();
 
   const categories = [
@@ -70,17 +71,22 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
   };
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0] || null;
-    setPhotoFile(file);
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPhotoPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    } else {
-      setPhotoPreview(null);
+    const files = Array.from(e.target.files || []);
+    if (files.length > 0) {
+      setPhotoFiles((prev) => [...prev, ...files]);
+      files.forEach((file) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setPhotoPreviews((prev) => [...prev, reader.result as string]);
+        };
+        reader.readAsDataURL(file);
+      });
     }
+  };
+
+  const removePhoto = (index: number) => {
+    setPhotoFiles((prev) => prev.filter((_, i) => i !== index));
+    setPhotoPreviews((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleFirChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -97,21 +103,6 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
     }
   };
 
-  const uploadFile = async (file: File, bucket: string) => {
-    const fileExt = file.name.split(".").pop();
-    const fileName = `${crypto.randomUUID()}.${fileExt}`;
-    const { data, error } = await supabase.storage
-      .from(bucket)
-      .upload(fileName, file, { upsert: false });
-
-    if (error) throw error;
-    
-    const { data: { publicUrl } } = supabase.storage
-      .from(bucket)
-      .getPublicUrl(fileName);
-
-    return publicUrl;
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,32 +120,18 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
     setLoading(true);
 
     try {
-      let photoUrl = null;
-      let firUrl = null;
-
-      if (photoFile) {
-        photoUrl = await uploadFile(photoFile, "accused-photos");
-      }
-
-      if (firFile) {
-        firUrl = await uploadFile(firFile, "fir-copies");
-      }
-
-      const { error } = await supabase.from("accused_records").insert({
-        first_name: formData.firstName,
-        last_name: formData.lastName,
-        email: formData.email || null,
-        phone_1: formData.phone1,
-        phone_2: formData.phone2 || null,
-        crime_description: formData.crimeDescription,
-        category: formData.category,
-        photo_url: photoUrl,
-        fir_copy_url: firUrl,
-        registered_by: profileId,
-        status: "Punishment Stage",
+      const isOther = formData.category === "Other" && customCategory.trim() !== "";
+      await accusedAPI.create({
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        email: formData.email || undefined,
+        phone1: formData.phone1,
+        phone2: formData.phone2 || undefined,
+        crimeDescription: formData.crimeDescription,
+        category: isOther ? customCategory.trim() : formData.category,
+        photos: photoFiles.length > 0 ? photoFiles : undefined,
+        fir: firFile || undefined,
       });
-
-      if (error) throw error;
 
       toast({
         title: "Success",
@@ -170,10 +147,11 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
         crimeDescription: "",
         category: "",
       });
-      setPhotoFile(null);
+      setPhotoFiles([]);
       setFirFile(null);
-      setPhotoPreview(null);
+      setPhotoPreviews([]);
       setFirPreview(null);
+      setCustomCategory("");
       onOpenChange(false);
       window.location.reload();
     } catch (error: any) {
@@ -264,6 +242,19 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
             </Select>
           </div>
 
+          {formData.category === "Other" && (
+            <div className="space-y-2">
+              <Label htmlFor="customCategory">Specify Category</Label>
+              <Input
+                id="customCategory"
+                value={customCategory}
+                onChange={(e) => setCustomCategory(e.target.value)}
+                placeholder="Enter category"
+                required
+              />
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label htmlFor="crimeDescription">Crime Description *</Label>
             <Textarea
@@ -275,25 +266,37 @@ const AddAccusedDialog = ({ open, onOpenChange, profileId }: AddAccusedDialogPro
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="photo">Accused Photo</Label>
-              <Input
-                id="photo"
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoChange}
-              />
-              {photoPreview && (
-                <div className="mt-2">
-                  <img
-                    src={photoPreview}
-                    alt="Photo preview"
-                    className="w-24 h-24 object-cover rounded"
-                  />
-                </div>
-              )}
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="photos">Accused Photos (Multiple)</Label>
+            <Input
+              id="photos"
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handlePhotoChange}
+            />
+            {photoPreviews.length > 0 && (
+              <div className="mt-2 grid grid-cols-4 gap-2">
+                {photoPreviews.map((preview, index) => (
+                  <div key={index} className="relative">
+                    <img
+                      src={preview}
+                      alt={`Photo ${index + 1}`}
+                      className="w-24 h-24 object-cover rounded"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removePhoto(index)}
+                      className="absolute top-0 right-0 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-4">
             <div className="space-y-2">
               <Label htmlFor="fir">FIR Copy</Label>
               <Input

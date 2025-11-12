@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { supabase } from "@/integrations/supabase/client";
+import { authAPI } from "@/lib/api";
 import { z } from "zod";
 
 const signupSchema = z.object({
@@ -32,12 +32,28 @@ const AdminSignupForm = () => {
     password: "",
     confirmPassword: "",
   });
+  const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
 
   const handleChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    setProfilePhoto(file);
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setPhotoPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setPhotoPreview(null);
+    }
   };
 
   const handleSignup = async (e: React.FormEvent) => {
@@ -56,39 +72,27 @@ const AdminSignupForm = () => {
     setLoading(true);
 
     try {
-      const { data: authData, error: authError } = await supabase.auth.signUp({
+      await authAPI.signup({
+        firstName: formData.firstName,
+        lastName: formData.lastName,
         email: formData.email,
+        phone: formData.phone,
+        designation: formData.designation,
+        city: formData.city,
         password: formData.password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/admin/dashboard`,
-        },
+        confirmPassword: formData.confirmPassword,
+        role: "admin",
+        profilePhoto: profilePhoto || undefined,
       });
 
-      if (authError) throw authError;
+      toast({
+        title: "Success",
+        description: "Account created successfully!",
+      });
 
-      if (authData.user) {
-        const { error: profileError } = await supabase.from("profiles").insert({
-          user_id: authData.user.id,
-          first_name: formData.firstName,
-          last_name: formData.lastName,
-          email: formData.email,
-          phone: formData.phone,
-          designation: formData.designation,
-          city: formData.city,
-          role: "admin",
-        });
-
-        if (profileError) throw profileError;
-
-        toast({
-          title: "Success",
-          description: "Account created successfully!",
-        });
-
-        setTimeout(() => {
-          navigate("/admin/dashboard");
-        }, 1500);
-      }
+      setTimeout(() => {
+        navigate("/admin/dashboard");
+      }, 1500);
     } catch (error: any) {
       toast({
         title: "Signup Failed",
@@ -127,6 +131,23 @@ const AdminSignupForm = () => {
       <div className="space-y-2">
         <Label>Mobile Number</Label>
         <Input type="tel" value={formData.phone} onChange={(e) => handleChange("phone", e.target.value)} required />
+      </div>
+      <div className="space-y-2">
+        <Label>Profile Photo</Label>
+        <Input
+          type="file"
+          accept="image/*"
+          onChange={handlePhotoChange}
+        />
+        {photoPreview && (
+          <div className="mt-2">
+            <img
+              src={photoPreview}
+              alt="Profile preview"
+              className="w-24 h-24 object-cover rounded"
+            />
+          </div>
+        )}
       </div>
       <div className="space-y-2">
         <Label>Password</Label>

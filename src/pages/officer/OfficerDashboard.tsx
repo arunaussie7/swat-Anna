@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { authAPI } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -24,36 +24,34 @@ const OfficerDashboard = () => {
   }, []);
 
   const checkAuth = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    
-    if (!session) {
+    const token = localStorage.getItem('auth_token');
+    if (!token) {
       navigate("/officer/login");
       return;
     }
 
-    const { data: profileData } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("user_id", session.user.id)
-      .single();
-
-    if (profileData?.role !== "branch_officer") {
-      toast({
-        title: "Access Denied",
-        description: "You do not have permission to access this page",
-        variant: "destructive",
-      });
-      await supabase.auth.signOut();
-      navigate("/");
-      return;
+    try {
+      const profileData = await authAPI.getProfile();
+      if (profileData.role !== "branch_officer") {
+        toast({
+          title: "Access Denied",
+          description: "You do not have permission to access this page",
+          variant: "destructive",
+        });
+        authAPI.logout();
+        navigate("/");
+        return;
+      }
+      setProfile(profileData);
+    } catch (error) {
+      navigate("/officer/login");
+    } finally {
+      setLoading(false);
     }
-
-    setProfile(profileData);
-    setLoading(false);
   };
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
+  const handleLogout = () => {
+    authAPI.logout();
     navigate("/");
   };
 

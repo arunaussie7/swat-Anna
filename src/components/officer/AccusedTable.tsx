@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { accusedAPI } from "@/lib/api";
 import { Pencil } from "lucide-react";
 import ModifyAccusedDialog from "./ModifyAccusedDialog";
 
@@ -29,28 +29,14 @@ const AccusedTable = ({ searchQuery, profileId }: AccusedTableProps) => {
 
   const fetchRecords = async () => {
     setLoading(true);
-    let query = supabase
-      .from("accused_records")
-      .select(`
-        *,
-        registered_officer:profiles!accused_records_registered_by_fkey(first_name, last_name),
-        modified_officer:profiles!accused_records_modified_by_fkey(first_name, last_name)
-      `)
-      .order("registered_at", { ascending: false });
-
-    if (searchQuery) {
-      query = query.or(
-        `first_name.ilike.%${searchQuery}%,last_name.ilike.%${searchQuery}%,category.ilike.%${searchQuery}%`
-      );
-    }
-
-    const { data, error } = await query;
-
-    if (!error && data) {
+    try {
+      const data = await accusedAPI.getAll({ search: searchQuery });
       setRecords(data);
+    } catch (error) {
+      console.error('Error fetching records:', error);
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   const getStatusBadge = (status: string) => {
@@ -95,15 +81,22 @@ const AccusedTable = ({ searchQuery, profileId }: AccusedTableProps) => {
             {records.map((record) => (
               <TableRow key={record.id}>
                 <TableCell>
-                  {record.photo_url ? (
-                    <img
-                      src={record.photo_url}
-                      alt={`${record.first_name} ${record.last_name}`}
-                      className="w-12 h-12 object-cover rounded"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = "/placeholder.svg";
-                      }}
-                    />
+                  {record.photo_url || (record.photo_urls && record.photo_urls.length > 0) ? (
+                    <div className="relative">
+                      <img
+                        src={record.photo_url || record.photo_urls[0]}
+                        alt={`${record.first_name} ${record.last_name}`}
+                        className="w-12 h-12 object-cover rounded"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).src = "/placeholder.svg";
+                        }}
+                      />
+                      {record.photo_urls && record.photo_urls.length > 1 && (
+                        <div className="absolute -top-1 -right-1 bg-blue-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                          {record.photo_urls.length}
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="w-12 h-12 bg-muted rounded flex items-center justify-center text-xs text-muted-foreground">
                       No Photo

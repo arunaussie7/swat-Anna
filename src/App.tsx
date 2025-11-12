@@ -7,9 +7,6 @@ import RoleSelection from "./pages/RoleSelection";
 import OfficerLogin from "./pages/officer/OfficerLogin";
 import OfficerSignup from "./pages/officer/OfficerSignup";
 import OfficerDashboard from "./pages/officer/OfficerDashboard";
-import HigherOfficerLogin from "./pages/higher-officer/HigherOfficerLogin";
-import HigherOfficerSignup from "./pages/higher-officer/HigherOfficerSignup";
-import HigherOfficerDashboard from "./pages/higher-officer/HigherOfficerDashboard";
 import AdminSignup from "./pages/admin/AdminSignup";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -28,9 +25,6 @@ const App = () => (
           <Route path="/officer/login" element={<OfficerLogin />} />
           <Route path="/officer/signup" element={<OfficerSignup />} />
           <Route path="/officer/dashboard" element={<OfficerDashboard />} />
-          <Route path="/higher-officer/login" element={<HigherOfficerLogin />} />
-          <Route path="/higher-officer/signup" element={<HigherOfficerSignup />} />
-          <Route path="/higher-officer/dashboard" element={<HigherOfficerDashboard />} />
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/admin/signup" element={<AdminSignup />} />
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
